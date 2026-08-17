@@ -1,0 +1,26 @@
+name: test-rules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  semgrep-test:
+    name: Rule test suite
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Every rule must fire on the lines annotated `ruleid:` in its fixture
+      # and stay silent on the lines annotated `ok:`. Fixtures live next to
+      # the rule they test.
+      - name: Run rule tests
+        run: semgrep --test rules/
+
+      # Fail the build if any rule file is not valid Semgrep YAML.
+      - name: Validate rule syntax
+        run: semgrep --validate --config rules/

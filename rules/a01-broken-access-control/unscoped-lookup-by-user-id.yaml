@@ -1,0 +1,49 @@
+rules:
+  - id: unscoped-lookup-by-user-id
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: "CWE-639: Authorization Bypass Through User-Controlled Key"
+      owasp: "A01:2025 Broken Access Control"
+      confidence: MEDIUM
+      likelihood: HIGH
+      impact: HIGH
+      references:
+        - https://owasp.org/Top10/2025/
+      technology:
+        - prisma
+    message: >-
+      Database lookup keyed on a user-supplied id with no tenant or ownership
+      scoping in the where clause. This is the IDOR pattern: authentication
+      confirms who the caller is, but nothing confirms the record belongs to
+      them. Scope the query rather than checking ownership after the fetch --
+      add the caller's tenant or owner column to the where clause, e.g.
+      `where: { id: req.params.id, orgId: req.user.orgId }`, and return 404
+      rather than 403 so the response does not confirm the record exists.
+    patterns:
+      # Patterns are single-quoted because they contain ": " (colon-space), which
+      # unquoted YAML reads as a nested mapping rather than part of the string.
+      - pattern-either:
+          - pattern: '$DB.$MODEL.findUnique({..., where: {..., id: $REQ, ...}})'
+          - pattern: '$DB.$MODEL.findFirst({..., where: {..., id: $REQ, ...}})'
+          - pattern: '$DB.$MODEL.findUniqueOrThrow({..., where: {..., id: $REQ, ...}})'
+          - pattern: '$DB.$MODEL.delete({..., where: {..., id: $REQ, ...}})'
+      - metavariable-regex:
+          metavariable: $REQ
+          regex: ^req\.(params|query|body)\.
+      # Semgrep matches JS object patterns PARTIALLY, so `where: {id: $REQ}` also
+      # matches `where: {id, orgId}` -- i.e. the rule fired on the remediation.
+      # Exclude the where clause explicitly when it carries a scoping column.
+      #
+      # This is a named list rather than "any second key" on purpose: a second key
+      # is not necessarily scoping. `where: {id, deletedAt: null}` is still an
+      # unscoped lookup, and a generic exclusion would silently miss it.
+      # Add your own column here if your schema names the tenant differently.
+      - pattern-not: '$DB.$MODEL.$FN({..., where: {..., orgId: ...}})'
+      - pattern-not: '$DB.$MODEL.$FN({..., where: {..., userId: ...}})'
+      - pattern-not: '$DB.$MODEL.$FN({..., where: {..., tenantId: ...}})'
+      - pattern-not: '$DB.$MODEL.$FN({..., where: {..., ownerId: ...}})'
+      - pattern-not: '$DB.$MODEL.$FN({..., where: {..., accountId: ...}})'
+      - pattern-not: '$DB.$MODEL.$FN({..., where: {..., organizationId: ...}})'
+      - pattern-not: '$DB.$MODEL.$FN({..., where: {..., workspaceId: ...}})'

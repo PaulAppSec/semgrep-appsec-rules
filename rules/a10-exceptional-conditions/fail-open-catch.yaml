@@ -1,0 +1,32 @@
+rules:
+  - id: fail-open-catch
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: "CWE-636: Not Failing Securely ('Failing Open')"
+      owasp: "A10:2025 Mishandling of Exceptional Conditions"
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: HIGH
+      references:
+        - https://owasp.org/Top10/2025/
+    message: >-
+      A catch block that returns a permissive value or swallows the error
+      entirely. If the code inside the try is a security control -- an
+      authorization check, a signature verification, a token validation, a rate
+      limit -- then this fails open: the control breaks and the request is
+      allowed anyway, which makes your security posture inversely coupled to
+      your infrastructure reliability. Deny on failure, but make the denial
+      observable (increment a metric, log at error, throw a typed exception,
+      alert on the failure rate) so that failing closed is a page about a
+      dependency rather than a mystery outage. If this catch is not
+      security-relevant, add a `nosemgrep: fail-open-catch` comment.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              try { ... } catch($E) { ... return true; }
+          - pattern: |
+              try { ... } catch($E) { }
+          - pattern: |
+              try { ... } catch { }

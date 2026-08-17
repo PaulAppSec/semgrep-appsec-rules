@@ -1,0 +1,34 @@
+rules:
+  - id: mass-assignment-request-body
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+      owasp: "A01:2025 Broken Access Control"
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      references:
+        - https://owasp.org/Top10/2025/
+      technology:
+        - prisma
+    message: >-
+      The raw request body is bound directly to a write operation. Every column
+      in the model is now user-writable, including columns added later by
+      someone who has never seen this handler -- role, isAdmin, emailVerified,
+      credits. This is mass assignment. Enumerate the fields the endpoint is
+      allowed to change (`const { name, avatarUrl } = req.body`) or parse the
+      body with a schema that strips unknown keys (Zod `.strict()`). Never let
+      the shape of the request determine the shape of the operation.
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$MODEL.update({..., data: $REQ})
+          - pattern: $DB.$MODEL.updateMany({..., data: $REQ})
+          - pattern: $DB.$MODEL.create({..., data: $REQ})
+          - pattern: $DB.$MODEL.upsert({..., create: $REQ})
+          - pattern: $DB.$MODEL.upsert({..., update: $REQ})
+          - pattern: Object.assign($OBJ, $REQ)
+      - metavariable-regex:
+          metavariable: $REQ
+          regex: ^req\.body$
