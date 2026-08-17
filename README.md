@@ -1,5 +1,7 @@
 # semgrep-appsec-rules
 
+[![tests](https://github.com/PaulAppSec/semgrep-appsec-rules/actions/workflows/test.yml/badge.svg)](https://github.com/PaulAppSec/semgrep-appsec-rules/actions/workflows/test.yml)
+
 Custom [Semgrep](https://semgrep.dev) rules for the access-control bug classes I find most often in JavaScript and TypeScript codebases — each one written as a *shape* rather than an instance, tuned against real code, and tested in CI.
 
 Finding a bug once is a finding. Finding it forever is a control.
@@ -30,7 +32,7 @@ semgrep --config rules/ path/to/your/code
 Wire into CI so the bug can't merge — not "gets caught in review", *can't merge*:
 
 ```yaml
-- run: semgrep --config https://raw.githubusercontent.com/USERNAME/semgrep-appsec-rules/main/rules/ --error
+- run: semgrep --config https://raw.githubusercontent.com/PaulAppSec/semgrep-appsec-rules/main/rules/ --error
 ```
 
 Run the rule test suite:
@@ -57,7 +59,19 @@ const invoice = await db.invoice.findFirst({
 });
 ```
 
-The `where` object pattern deliberately has **no ellipsis**, so a query that adds a tenant or owner column stops matching. That is the whole design: the rule detects the absence of scoping rather than the presence of a dangerous call.
+The rule detects the *absence of scoping* rather than the presence of a dangerous call — which turns out to be harder than it looks.
+
+The first version relied on `where: {id: $REQ}` having no ellipsis, on the assumption that a query adding a tenant column would stop matching. **The test suite disproved that.** Semgrep matches JavaScript object patterns *partially*, so the pattern matched any `where` clause merely containing `id`, and the rule fired on the remediated code in its own fixture. A rule that flags the fix is worse than no rule.
+
+The working version matches the id, then excludes the query explicitly when a recognised scoping column is present:
+
+```yaml
+- pattern-not: '$DB.$MODEL.$FN({..., where: {..., orgId: ...}})'
+- pattern-not: '$DB.$MODEL.$FN({..., where: {..., tenantId: ...}})'
+# ... userId, ownerId, accountId, organizationId, workspaceId
+```
+
+That is a named list rather than "any second key", deliberately. A second key is not necessarily scoping — `where: { id, deletedAt: null }` is still an unscoped lookup, and a generic exclusion would silently miss it. If your schema names the tenant column something else, add it to the list.
 
 Return **404, not 403**, when the scoped query finds nothing. A 403 confirms the record exists, which is an enumeration oracle.
 
@@ -132,8 +146,9 @@ Learned the hard way, and they generalise to any rule you write:
 
 1. **Start at WARNING, promote to ERROR** once you've handled a week of false positives.
 2. **Put the fix in the message, not just the complaint.** "Potential IDOR" is annoying. "Scope the query to req.user.orgId, here's the pattern" is useful. That's the difference between a rule developers respect and a rule they route around.
-3. **Write Semgrep patterns as block scalars** (`pattern: |`) whenever the pattern contains `: `. An unquoted YAML scalar containing a colon-space is parsed as a nested mapping and the rule silently breaks. Every rule file here is validated in CI for exactly this reason.
-4. **Test both directions.** A rule that fires on the vulnerable code is half a rule. It also has to stay silent on the fixed code, or it teaches people to ignore it.
+3. **Quote any pattern containing `: `** — single quotes, or a block scalar (`pattern: |`). An unquoted YAML scalar containing a colon-space is parsed as a nested mapping, and Semgrep refuses to load the config. Two rules here shipped with exactly that defect until `semgrep --validate` was actually run, which is why it now runs on every push.
+4. **Test both directions.** A rule that fires on the vulnerable code is half a rule. It also has to stay silent on the fixed code, or it teaches people to ignore it. Both of the defects found in this repo were of the second kind, and neither was visible by reading the rule.
+5. **Do not trust a rule you have not executed.** Every rule here was carefully reasoned and two of the four were broken. Reasoning about pattern semantics is not a substitute for running the fixture.
 
 ## Repository layout
 

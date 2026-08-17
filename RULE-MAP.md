@@ -130,6 +130,6 @@ The rule ships **before** the post that references it. That ordering is the whol
 
 When you post a thread with a rule behind it, the last post in the thread is always the same shape:
 
-> The rule is in my repo, tuned and tested in CI: github.com/USERNAME/semgrep-appsec-rules
+> The rule is in my repo, tuned and tested in CI: github.com/PaulAppSec/semgrep-appsec-rules
 
 That link is the artifact a hiring manager screenshots.

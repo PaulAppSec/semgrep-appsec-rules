@@ -1,0 +1,7 @@
+# Working notes, not part of the published repo
+PUSH-INSTRUCTIONS.md
+
+.DS_Store
+Thumbs.db
+.semgrep/
+.semgrep_logs/

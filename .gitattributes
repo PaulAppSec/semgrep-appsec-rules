@@ -1,0 +1,3 @@
+# CI runs in a Linux container; keep everything LF in the repository regardless
+# of the checkout platform. Authored on Windows.
+* text=auto eol=lf
